@@ -13,12 +13,12 @@ v = zeros(3,N); vb = v;
 p = zeros(3,N);
 dR = zeros(3,N);
 dL = zeros(3,N);
-lm = cell(1,10);
+% lm = cell(1,10);
 bg = zeros(3,N);
 ba = zeros(3,N);
 
 Rib = [1,0,0; 0,-1,0; 0,0,-1];
-lm_ids = landmark_ids.signals.values(1,:,end);
+% lm_ids = landmark_ids.signals.values(1,:,end);
 for i = 1:N
     % World Frame Estimates
     R(:,:,i) = X.signals.values(1:3,1:3,i) * Rib;
@@ -28,10 +28,10 @@ for i = 1:N
     dR(:,i) = X.signals.values(1:3,6,i);
     dL(:,i) = X.signals.values(1:3,7,i);
     
-    % Landmarks
-    for j = 1:length(lm)
-        lm{j}(:,i) = [lm_ids(j); X.signals.values(1:3,7+j,i)];
-    end
+    % % Landmarks
+    % for j = 1:length(lm)
+    %     lm{j}(:,i) = [lm_ids(j); X.signals.values(1:3,7+j,i)];
+    % end
     
     % Body Frame Estimates
     vb(:,i) = R(:,:,i)' * v(:,i);
@@ -53,7 +53,7 @@ v_true = zeros(3,N); vb_true = v_true;
 p_true = zeros(3,N);
 dR_true = zeros(3,N);
 dL_true = zeros(3,N);
-lm_true = cell(1,10);
+% lm_true = cell(1,10);
 bg_true = zeros(3,N);
 ba_true = zeros(3,N);
 
@@ -72,14 +72,14 @@ for i = 1:N
     ba_true(:,i) = accel_bias.Data(i,:)';
 end
 
-% Landmarks
-for j = 1:length(lm_true)
-    if ~isnan(lm_ids(j))
-        lm_true{j} = repmat(landmark_positions(:,lm_ids(j)),1,N);
-    else
-        lm_true{j} = nan(3,N);
-    end
-end
+% % Landmarks
+% for j = 1:length(lm_true)
+%     if ~isnan(lm_ids(j))
+%         lm_true{j} = repmat(landmark_positions(:,lm_ids(j)),1,N);
+%     else
+%         lm_true{j} = nan(3,N);
+%     end
+% end
 
 %% Start and end indices
 % [~, startIndex] = max( diff(p(3,:)) ); 
@@ -102,9 +102,9 @@ vb = vb(:,startIndex:endIndex);
 p = p(:,startIndex:endIndex);
 dR = dR(:,startIndex:endIndex);
 dL = dL(:,startIndex:endIndex);
-for i=1:length(lm)
-    lm{i} = lm{i}(:,startIndex:endIndex);
-end
+% for i=1:length(lm)
+%     lm{i} = lm{i}(:,startIndex:endIndex);
+% end
 bg = bg(:,startIndex:endIndex);
 ba = ba(:,startIndex:endIndex);
 
@@ -116,9 +116,9 @@ vb_true = vb_true(:,startIndexTrue:endIndexTrue);
 p_true = p_true(:,startIndexTrue:endIndexTrue);
 dR_true = dR_true(:,startIndexTrue:endIndexTrue);
 dL_true = dL_true(:,startIndexTrue:endIndexTrue);
-for i=1:length(lm_true)
-    lm_true{i} = lm_true{i}(:,startIndexTrue:endIndexTrue);
-end
+% for i=1:length(lm_true)
+%     lm_true{i} = lm_true{i}(:,startIndexTrue:endIndexTrue);
+% end
 bg_true = bg_true(:,startIndexTrue:endIndexTrue);
 ba_true = ba_true(:,startIndexTrue:endIndexTrue);
 

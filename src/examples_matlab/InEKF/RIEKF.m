@@ -152,7 +152,7 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
                         
         end % setupImpl
         
-        function [X, theta, P, enabled, landmark_ids] = stepImpl(obj, enable, t, w, a, encoders, contact, landmarks, X_init)
+        function [X, theta, P, enabled] = stepImpl(obj, enable, t, w, a, encoders, contact, X_init)
             % Function that creates a state vector from sensor readings.
             %
             %   Inputs:
@@ -162,7 +162,6 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
             %       a         - linear acceleration, {I}_a_{WI}
             %       encoders  - joint encoder positions
             %       contact   - contact indicator
-            %       landmarks - vector of landmark IDs along with distance
             %       X_init    - initial state
             %
             %   Outputs:
@@ -226,13 +225,13 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
                     end
                     
                     % Update state using landmark position measurements
-                    if obj.enable_landmark_measurements && ~isempty(landmarks)
-                        if obj.enable_static_landmarks
-                            obj.Update_StaticLandmarks(landmarks);
-                        else
-                            obj.Update_Landmarks(landmarks);
-                        end
-                    end
+                    % if obj.enable_landmark_measurements && ~isempty(landmarks)
+                    %     if obj.enable_static_landmarks
+                    %         obj.Update_StaticLandmarks(landmarks);
+                    %     else
+                    %         obj.Update_Landmarks(landmarks);
+                    %     end
+                    % end
                     
                 end
             
@@ -250,7 +249,6 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
             theta = obj.theta;
             P = obj.P(1:21,1:21);
             enabled = double(obj.filter_enabled);
-            landmark_ids = obj.landmark_ids;
              
         end % stepImpl
 
@@ -259,40 +257,36 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
             %RESETIMPL Reset System object states.
         end % resetImpl
         
-        function [X, theta, P, enabled, landmark_ids] = getOutputSizeImpl(~)
+        function [X, theta, P, enabled] = getOutputSizeImpl(~)
             %GETOUTPUTSIZEIMPL Get sizes of output ports.
-            X = [7+10, 7+10];
+            X = [7, 7];
             theta = [6,1];
-            P = [21 + 3*10, 21 + 3*10];
+            P = [21, 21];
             enabled = [1,1];
-            landmark_ids = [1, 10];
         end % getOutputSizeImpl
         
-        function [X, theta, P, enabled, landmark_ids] = getOutputDataTypeImpl(~)
+        function [X, theta, P, enabled] = getOutputDataTypeImpl(~)
             %GETOUTPUTDATATYPEIMPL Get data types of output ports.
             X = 'double';
             theta = 'double';
             P = 'double';
             enabled = 'double';
-            landmark_ids = 'double';
         end % getOutputDataTypeImpl
         
-        function [X, theta, P, enabled, landmark_ids] = isOutputComplexImpl(~)
+        function [X, theta, P, enabled] = isOutputComplexImpl(~)
             %ISOUTPUTCOMPLEXIMPL Complexity of output ports.
             X = false;
             theta = false;
             P = false;
             enabled = false;
-            landmark_ids = false;
         end % isOutputComplexImpl
         
-        function [X, theta, P, enabled, landmark_ids] = isOutputFixedSizeImpl(~)
+        function [X, theta, P, enabled] = isOutputFixedSizeImpl(~)
             %ISOUTPUTFIXEDSIZEIMPL Fixed-size or variale-size output ports.
-            X = false;
+            X = true;
             theta = true;
-            P = false;
+            P = true;
             enabled = true;
-            landmark_ids = false;
         end % isOutputFixedSizeImpl
         
     end
@@ -300,7 +294,7 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
     %% PRIVATE METHODS =====================================================
     methods (Access = private)
         
-        function [R, v, p, dR, dL, lm, bg, ba] = Separate_State(~, X, theta)
+        function [R, v, p, dR, dL, bg, ba] = Separate_State(~, X, theta)
             % Separate state vector into components
             R = X(1:3,1:3);  % Orientation
             v = X(1:3,4);    % Base Velocity
@@ -308,26 +302,15 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
             dR = X(1:3,6);   % Right Foot Position
             dL = X(1:3,7);   % Left Foot Position
             
-            % Landmark Positions (if they exist)
-            if size(X,2) > 7
-                lm = X(1:3,8:end);
-            else
-                lm = [];
-            end
-            
             % Parameters
             bg = theta(1:3); % Gyroscope Bias
             ba = theta(4:6); % Accelerometer Bias
         end
         
-        function [X, theta] = Construct_State(~, R, v, p, dR, dL, lm, bg, ba)
+        function [X, theta] = Construct_State(~, R, v, p, dR, dL, bg, ba)
             % Construct matrix from separate states
-            X = eye(7 + size(lm,2));
-            X(1:7,1:7) = [R, v, p, dR, dL; 0,0,0,1,0,0,0; 0,0,0,0,1,0,0; 0,0,0,0,0,1,0; 0,0,0,0,0,0,1];
-            % Add Landmarks
-            if ~isempty(lm)
-                X(1:3,8:end) = lm;
-            end
+            X = eye(7);
+            X(1:3,:) = [R,v,p,dR,dL];
             % Parameters
             theta = [bg; ba];
         end
@@ -404,7 +387,7 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
         
         function [] = Predict_State(obj, w, a, encoders, contact, dt)
             % Right-Invariant Extended Kalman Filter Prediction Step
-           [R, v, p, dR, dL, lm, bg, ba] = obj.Separate_State(obj.X, obj.theta);
+           [R, v, p, dR, dL, bg, ba] = obj.Separate_State(obj.X, obj.theta);
             
             % Bias corrected IMU information
             w_k = w - bg;    % {I}_w_{WI}
@@ -420,9 +403,7 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
             dL_off = p_pred + R_pred * p_VectorNav_to_LeftToeBottom(encoders);  % {W}_p_{WL}
             dR_pred = contact(2)*dR + (1-contact(2))*dR_off;
             dL_pred = contact(1)*dL + (1-contact(1))*dL_off;
-            
-            % Landmark Dynamics
-            lm_pred = lm;
+ 
             
             % Bias Dynamics
             bg_pred = bg; 
@@ -437,8 +418,7 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
                          zeros(3),   eye(3), zeros(3), zeros(3), zeros(3);
                          zeros(3), zeros(3), zeros(3), zeros(3), zeros(3);
                          zeros(3), zeros(3), zeros(3), zeros(3), zeros(3)];
-           % Landmarks          
-           Fc = blkdiag(Fc, zeros(3*length(obj.landmark_ids)));     
+ 
            % Parameters
            Fc = blkdiag(Fc, zeros(6));               
            Fc(1:15,end-5:end) = [             -R, zeros(3);
@@ -446,9 +426,7 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
                                   -obj.skew(p)*R, zeros(3);
                                  -obj.skew(dR)*R, zeros(3);
                                  -obj.skew(dL)*R, zeros(3)];
-           for i=1:length(obj.landmark_ids)   
-               Fc(15+3*(i-1)+1:15+3*i,end-5:end) = [-obj.skew(lm(:,i))*R, zeros(3)];
-           end
+
             
            
             % Discretize
@@ -457,11 +435,11 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
             Lc = blkdiag(obj.Adjoint(obj.X), eye(6));
             hR_R = R_VectorNav_to_RightToeBottom(encoders);
             hR_L = R_VectorNav_to_LeftToeBottom(encoders);
-            Q = blkdiag(obj.Qg, obj.Qa, zeros(3), hR_R*(obj.Qc+(1e4*eye(3).*(1-contact(2))))*hR_R', hR_L*(obj.Qc+(1e4*eye(3).*(1-contact(1))))*hR_L', zeros(3*length(obj.landmark_ids)), obj.Qbg, obj.Qba);             
+            Q = blkdiag(obj.Qg, obj.Qa, zeros(3), hR_R*(obj.Qc+(1e4*eye(3).*(1-contact(2))))*hR_R', hR_L*(obj.Qc+(1e4*eye(3).*(1-contact(1))))*hR_L', obj.Qbg, obj.Qba);             
             Qk = Fk*Lc*Q*Lc'*Fk'*dt; % Discretized
             
             % Construct predicted state
-            [obj.X, obj.theta] = obj.Construct_State(R_pred, v_pred, p_pred, dR_pred, dL_pred, lm_pred, bg_pred, ba_pred);
+            [obj.X, obj.theta] = obj.Construct_State(R_pred, v_pred, p_pred, dR_pred, dL_pred, bg_pred, ba_pred);
             
             % Predict Covariance
             obj.P = Fk * obj.P * Fk' + Qk;
@@ -495,7 +473,6 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
             % kinematic measurements
             
             R_pred = obj.X(1:3,1:3);
-            M = length(obj.landmark_ids);
             
             if contact(2) == 1 && contact(1) == 1 
                 % Double Support
@@ -505,15 +482,15 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
                 JL = J_VectorNav_to_LeftToeBottom(encoders);
                 
                 % Measurement Model
-                Y = [s_pR; 0; 1; -1; 0; zeros(M,1); 
-                     s_pL; 0; 1; 0; -1; zeros(M,1)];
+                Y = [s_pR; 0; 1; -1; 0; 
+                     s_pL; 0; 1; 0; -1;];
                 b = zeros(size(Y));
-                H = [zeros(3), zeros(3), -eye(3), eye(3), zeros(3), zeros(3,3*M), zeros(3,6);
-                     zeros(3), zeros(3), -eye(3), zeros(3), eye(3), zeros(3,3*M), zeros(3,6)];
+                H = [zeros(3), zeros(3), -eye(3), eye(3), zeros(3), zeros(3,6);
+                     zeros(3), zeros(3), -eye(3), zeros(3), eye(3), zeros(3,6)];
                 N = blkdiag(R_pred * JR * obj.Qe * JR' * R_pred' + obj.Np, ...
                             R_pred * JL * obj.Qe * JL' * R_pred' + obj.Np);  
-                PI = [eye(3), zeros(3,4), zeros(3,M), zeros(3,7), zeros(3,M);
-                     zeros(3,7), zeros(3,M), eye(3), zeros(3,4), zeros(3,M)];
+                PI = [eye(3), zeros(3,4), zeros(3,7);
+                     zeros(3,7),  eye(3), zeros(3,4)];
 
                 % Update State
                 obj.Update_State(Y, b, H, N, PI);
@@ -524,11 +501,11 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
                 JR = J_VectorNav_to_RightToeBottom(encoders);
                 
                 % Measurement Model
-                Y = [s_pR; 0; 1; -1; 0; zeros(M,1)];
+                Y = [s_pR; 0; 1; -1; 0;];
                 b = zeros(size(Y));
-                H = [zeros(3), zeros(3), -eye(3), eye(3), zeros(3), zeros(3,3*M), zeros(3,6)];
+                H = [zeros(3), zeros(3), -eye(3), eye(3), zeros(3), zeros(3,6)];
                 N = R_pred * JR * obj.Qe * JR' * R_pred' + obj.Np;
-                PI = [eye(3), zeros(3,4), zeros(3,M)];
+                PI = [eye(3), zeros(3,4)];
 
                 % Update State
                 obj.Update_State(Y, b, H, N, PI);
@@ -539,11 +516,11 @@ classdef RIEKF < matlab.System & matlab.system.mixin.Propagates %#codegen
                 JL = J_VectorNav_to_LeftToeBottom(encoders);
 
                 % Measurement Model
-                Y = [s_pL; 0; 1; 0; -1; zeros(M,1)];
+                Y = [s_pL; 0; 1; 0; -1;];
                 b = zeros(size(Y));
-                H = [zeros(3), zeros(3), -eye(3), zeros(3), eye(3), zeros(3,3*M), zeros(3,6)];
+                H = [zeros(3), zeros(3), -eye(3), zeros(3), eye(3), zeros(3,6)];
                 N = R_pred * JL * obj.Qe * JL' * R_pred' + obj.Np;
-                PI = [eye(3), zeros(3,4), zeros(3,M)];
+                PI = [eye(3), zeros(3,4)];
 
                 % Update State
                 obj.Update_State(Y, b, H, N, PI);
